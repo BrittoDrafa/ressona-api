@@ -46,11 +46,6 @@ def get_info(url: str = Query(..., description="URL do YouTube")):
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["web", "android", "tv", "mweb"],
-            }
-        },
     }
     cf = get_cookiefile()
     if cf:
@@ -73,11 +68,6 @@ def list_formats(url: str = Query(..., description="URL do YouTube")):
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["web", "android", "tv", "mweb"],
-            }
-        },
     }
     cf = get_cookiefile()
     if cf:
@@ -113,16 +103,11 @@ def download_mp3(
     out_template = os.path.join(tmpdir, "%(title)s.%(ext)s")
 
     ydl_opts = {
-        "format": "bestaudio/best/18/best[ext=mp4]/best",
+        "format": "bestaudio/best",
         "outtmpl": out_template,
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["web", "android", "tv", "mweb"],
-            }
-        },
         "postprocessors": [
             {
                 "key": "FFmpegExtractAudio",
