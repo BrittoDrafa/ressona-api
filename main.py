@@ -70,16 +70,24 @@ def download_mp3(
     out_template = os.path.join(tmpdir, "%(title)s.%(ext)s")
 
     ydl_opts = {
-        "format": "bestaudio/best",
+        "format": "bestaudio/best/18/best[ext=mp4]/best",
         "outtmpl": out_template,
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["web", "android", "tv", "mweb"],
+            }
+        },
         "postprocessors": [
             {
                 "key": "FFmpegExtractAudio",
                 "preferredcodec": "mp3",
                 "preferredquality": str(kbps),
+            }
+        ],
+    }
             }
         ],
     }
