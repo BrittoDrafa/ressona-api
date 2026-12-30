@@ -10,7 +10,6 @@ import yt_dlp
 
 app = FastAPI(title="Ressona API")
 
-# Libera o acesso para a WebView do app (file:///android_asset/)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -19,21 +18,35 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+COOKIES_FILE = "/tmp/youtube_cookies.txt"
+
+def get_cookiefile():
+    """Grava a variável de ambiente YOUTUBE_COOKIES em arquivo temporário, se existir."""
+    cookies_env = os.environ.get("YOUTUBE_COOKIES", "").strip()
+    if cookies_env:
+        with open(COOKIES_FILE, "w", encoding="utf-8") as f:
+            f.write(cookies_env)
+        return COOKIES_FILE
+    return None
+
 def sanitize_filename(name: str) -> str:
     return re.sub(r'[\\/*?:"<>|]', "", name).strip()[:100] or "audio"
 
 @app.get("/")
 def health():
-    return {"status": "ok", "service": "Ressona API"}
+    return {"status": "ok", "service": "Ressona API", "cookies": bool(os.environ.get("YOUTUBE_COOKIES"))}
 
 @app.get("/info")
 def get_info(url: str = Query(..., description="URL do YouTube")):
-    """Retorna título e duração para mostrar no app antes de baixar."""
     ydl_opts = {
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
     }
+    cf = get_cookiefile()
+    if cf:
+        ydl_opts["cookiefile"] = cf
+
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
@@ -50,7 +63,6 @@ def download_mp3(
     url: str = Query(..., description="URL do YouTube"),
     kbps: int = Query(192, ge=64, le=320, description="Qualidade em kbps"),
 ):
-    """Baixa o áudio, converte para MP3 na qualidade escolhida e devolve o arquivo."""
     if kbps not in (128, 192, 320):
         kbps = 192
 
@@ -71,13 +83,15 @@ def download_mp3(
             }
         ],
     }
+    cf = get_cookiefile()
+    if cf:
+        ydl_opts["cookiefile"] = cf
 
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=True)
             title = sanitize_filename(info.get("title", "ressona_audio"))
 
-        # Encontra o arquivo .mp3 gerado na pasta temporária
         mp3_files = [f for f in os.listdir(tmpdir) if f.endswith(".mp3")]
         if not mp3_files:
             raise HTTPException(status_code=500, detail="Falha ao gerar o MP3.")
