@@ -34,7 +34,11 @@ def sanitize_filename(name: str) -> str:
 
 @app.get("/")
 def health():
-    return {"status": "ok", "service": "Ressona API", "cookies": bool(os.environ.get("YOUTUBE_COOKIES"))}
+    return {
+        "status": "ok",
+        "service": "Ressona API",
+        "cookies": bool(os.environ.get("YOUTUBE_COOKIES")),
+    }
 
 @app.get("/info")
 def get_info(url: str = Query(..., description="URL do YouTube")):
@@ -42,6 +46,11 @@ def get_info(url: str = Query(..., description="URL do YouTube")):
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["web", "android", "tv", "mweb"],
+            }
+        },
     }
     cf = get_cookiefile()
     if cf:
@@ -85,9 +94,6 @@ def download_mp3(
                 "key": "FFmpegExtractAudio",
                 "preferredcodec": "mp3",
                 "preferredquality": str(kbps),
-            }
-        ],
-    }
             }
         ],
     }
