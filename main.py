@@ -67,6 +67,40 @@ def get_info(url: str = Query(..., description="URL do YouTube")):
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Não foi possível ler o link: {str(e)}")
 
+@app.get("/formats")
+def list_formats(url: str = Query(..., description="URL do YouTube")):
+    ydl_opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["web", "android", "tv", "mweb"],
+            }
+        },
+    }
+    cf = get_cookiefile()
+    if cf:
+        ydl_opts["cookiefile"] = cf
+
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+            formats = [
+                {
+                    "id": f.get("format_id"),
+                    "ext": f.get("ext"),
+                    "acodec": f.get("acodec"),
+                    "vcodec": f.get("vcodec"),
+                    "resolution": f.get("resolution"),
+                    "note": f.get("format_note"),
+                }
+                for f in info.get("formats", [])
+            ]
+            return {"title": info.get("title"), "count": len(formats), "formats": formats}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
 @app.get("/download")
 def download_mp3(
     url: str = Query(..., description="URL do YouTube"),
