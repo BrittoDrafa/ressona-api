@@ -2,6 +2,7 @@ import os
 import re
 import tempfile
 import shutil
+from urllib.parse import quote
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -20,14 +21,28 @@ app.add_middleware(
 
 COOKIES_FILE = "/tmp/youtube_cookies.txt"
 
+SECRET_COOKIES = "/etc/secrets/cookies.txt"  # "Secret File" do Render
+_cookies_prontos = False
+
 def get_cookiefile():
-    """Grava a variável de ambiente YOUTUBE_COOKIES em arquivo temporário, se existir."""
-    cookies_env = os.environ.get("YOUTUBE_COOKIES", "").strip()
-    if cookies_env:
-        with open(COOKIES_FILE, "w", encoding="utf-8") as f:
-            f.write(cookies_env)
-        return COOKIES_FILE
-    return None
+    """Prepara os cookies uma vez só, para não apagar as atualizações feitas pelo yt-dlp."""
+    global _cookies_prontos
+    if not _cookies_prontos:
+        if os.path.exists(SECRET_COOKIES):
+            # copyfile: o original é somente leitura e o yt-dlp precisa gravar na cópia
+            shutil.copyfile(SECRET_COOKIES, COOKIES_FILE)
+        elif os.environ.get("YOUTUBE_COOKIES", "").strip():
+            with open(COOKIES_FILE, "w", encoding="utf-8") as f:
+                f.write(os.environ["YOUTUBE_COOKIES"].strip() + "\n")
+        else:
+            return None
+        _cookies_prontos = True
+    return COOKIES_FILE
+
+def mensagem_erro(e: Exception) -> str:
+    if "not a bot" in str(e):
+        return "O YouTube bloqueou o servidor. Atualize os cookies no Render."
+    return str(e)
 
 def sanitize_filename(name: str) -> str:
     return re.sub(r'[\\/*?:"<>|]', "", name).strip()[:100] or "audio"
@@ -37,7 +52,7 @@ def health():
     return {
         "status": "ok",
         "service": "Ressona API",
-        "cookies": bool(os.environ.get("YOUTUBE_COOKIES")),
+        "cookies": bool(get_cookiefile()),
     }
 
 @app.get("/info")
@@ -60,7 +75,7 @@ def get_info(url: str = Query(..., description="URL do YouTube")):
                 "thumbnail": info.get("thumbnail", ""),
             }
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Não foi possível ler o link: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"Não foi possível ler o link: {mensagem_erro(e)}")
 
 @app.get("/formats")
 def list_formats(url: str = Query(..., description="URL do YouTube")):
@@ -89,7 +104,7 @@ def list_formats(url: str = Query(..., description="URL do YouTube")):
             ]
             return {"title": info.get("title"), "count": len(formats), "formats": formats}
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=mensagem_erro(e))
 
 @app.get("/download")
 def download_mp3(
@@ -108,6 +123,8 @@ def download_mp3(
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
+        # Codificação MP3 mais rápida (0 = melhor/lento, 9 = pior/rápido)
+        "postprocessor_args": {"extractaudio": ["-compression_level", "7"]},
         "postprocessors": [
             {
                 "key": "FFmpegExtractAudio",
@@ -136,7 +153,7 @@ def download_mp3(
             path=mp3_path,
             media_type="audio/mpeg",
             filename=download_name,
-            headers={"X-File-Name": download_name},
+            headers={"X-File-Name": quote(download_name)},
             background=BackgroundTask(shutil.rmtree, tmpdir, ignore_errors=True),
         )
     except HTTPException:
@@ -144,4 +161,4 @@ def download_mp3(
         raise
     except Exception as e:
         shutil.rmtree(tmpdir, ignore_errors=True)
-        raise HTTPException(status_code=500, detail=f"Erro na conversão: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Erro na conversão: {mensagem_erro(e)}")
